@@ -27,6 +27,7 @@ class CLICommandResponseSchema(Schema):
     result_format: str = 'str'
     stdout: str
     stderr: str
+    orchestrator_running: bool = True
 
 class FilterTypeChoices(str, Enum):
     exact = 'exact'
@@ -104,9 +105,10 @@ class RemoveCommandSchema(Schema):
 
 
 
-@router.post("/add", response=CLICommandResponseSchema, summary='archivebox add [args] [urls]')
+@router.post("/add", response={200: CLICommandResponseSchema, 202: CLICommandResponseSchema}, summary='archivebox add [args] [urls]')
 def cli_add(request, args: AddCommandSchema):
     from archivebox.cli.archivebox_add import add
+    from workers.orchestrator import Orchestrator
 
     result = add(
         urls=args.urls,
@@ -120,13 +122,21 @@ def cli_add(request, args: AddCommandSchema):
         bg=True,  # Always run in background for API calls
     )
 
-    return {
+    orchestrator_running = Orchestrator.is_running()
+
+    response = {
         "success": True,
         "errors": [],
         "result": result,
         "stdout": ansi_to_html(request.stdout.getvalue().strip()),
         "stderr": ansi_to_html(request.stderr.getvalue().strip()),
+        "orchestrator_running": orchestrator_running,
     }
+
+    # Return 202 Accepted if orchestrator not running (work queued but not processing)
+    if not orchestrator_running:
+        return 202, response
+    return response
 
 
 @router.post("/update", response=CLICommandResponseSchema, summary='archivebox update [args] [filter_patterns]')

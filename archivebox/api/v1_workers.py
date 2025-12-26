@@ -117,6 +117,38 @@ def get_orchestrator(request):
     }
 
 
+class OrchestratorStartSchema(Schema):
+    """Response schema for starting the orchestrator."""
+    success: bool
+    message: str
+    pid: int | None
+    already_running: bool
+
+
+@router.post("/orchestrator/start", response=OrchestratorStartSchema, url_name="start_orchestrator")
+def start_orchestrator(request):
+    """Start the orchestrator if not already running."""
+    from workers.orchestrator import Orchestrator
+
+    if Orchestrator.is_running():
+        return {
+            'success': True,
+            'message': 'Orchestrator already running',
+            'pid': None,
+            'already_running': True,
+        }
+
+    orchestrator = Orchestrator(exit_on_idle=True)
+    pid = orchestrator.start()
+
+    return {
+        'success': True,
+        'message': 'Orchestrator started',
+        'pid': pid,
+        'already_running': False,
+    }
+
+
 @router.get("/workers", response=List[WorkerSchema], url_name="get_workers")
 def get_workers(request):
     """List all worker types and their current status."""
